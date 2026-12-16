@@ -331,16 +331,15 @@ impl<
 > RequestHandler<State, PathParameters>
     for HandlerFunctionRequestHandler<Handler, HandlerTypeSigniature>
 {
-    async fn call_request_handler<R: Read, W: ResponseWriter<Error = R::Error>>(
+    fn call_request_handler<R: Read, W: ResponseWriter<Error = R::Error>>(
         &self,
         state: &State,
         path_parameters: PathParameters,
         request: Request<'_, R>,
         response_writer: W,
-    ) -> Result<ResponseSent, W::Error> {
+    ) -> impl Future<Output = Result<ResponseSent, W::Error>> {
         self.handler
             .call_request_handler_function(state, path_parameters, request, response_writer)
-            .await
     }
 }
 
@@ -365,16 +364,15 @@ impl<Service> sealed::RequestHandlerIsSealed for RequestHandlerServiceRequestHan
 impl<State, PathParameters, Service: RequestHandlerService<State, PathParameters>>
     RequestHandler<State, PathParameters> for RequestHandlerServiceRequestHandler<Service>
 {
-    async fn call_request_handler<R: Read, W: ResponseWriter<Error = R::Error>>(
+    fn call_request_handler<R: Read, W: ResponseWriter<Error = R::Error>>(
         &self,
         state: &State,
         path_parameters: PathParameters,
         request: Request<'_, R>,
         response_writer: W,
-    ) -> Result<ResponseSent, W::Error> {
+    ) -> impl Future<Output = Result<ResponseSent, W::Error>> {
         self.service
             .call_request_handler_service(state, path_parameters, request, response_writer)
-            .await
     }
 }
 
@@ -1426,14 +1424,13 @@ impl<State, CurrentPathParameters, RouterInner: PathRouter<State, CurrentPathPar
 }
 
 impl<RouterInner: PathRouter> Router<RouterInner> {
-    pub async fn handle_request<R: Read<Error = W::Error>, W: ResponseWriter>(
+    pub fn handle_request<R: Read<Error = W::Error>, W: ResponseWriter>(
         &self,
         request: Request<'_, R>,
         response_writer: W,
-    ) -> Result<ResponseSent, W::Error> {
+    ) -> impl Future<Output = Result<ResponseSent, W::Error>> {
         self.router
             .call_path_router(&(), (), request.parts.path(), request, response_writer)
-            .await
     }
 }
 
