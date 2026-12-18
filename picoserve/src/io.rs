@@ -286,32 +286,34 @@ pub(crate) mod tokio_support {
 }
 
 #[cfg(feature = "embassy")]
-impl Write for embassy_net::tcp::TcpWriter<'_> {
-    fn write_with<F: FnOnce(BorrowedCursor<'_>) -> R, R>(
+impl<'a, 'd> Write for embassy_net::tcp::TcpWriter<'a, 'd> {
+    async fn write_with<F: FnOnce(BorrowedCursor<'_>) -> R, R>(
         &mut self,
         f: F,
-    ) -> impl Future<Output = Result<R, Self::Error>> {
+    ) -> Result<R, Self::Error> {
+        let mut output = None;
         embassy_net::tcp::TcpWriter::write_with(self, |buffer| {
             let mut buffer = crate::mem::BorrowedBuffer::new(buffer);
 
-            let output = f(buffer.unfilled());
+            output = Some(f(buffer.unfilled()));
 
-            (buffer.len(), output)
-        })
+            buffer.len()
+        }).await?;
+        Ok(output.unwrap())
     }
 }
 
 #[cfg(feature = "embassy")]
-impl<'s> Socket<super::EmbassyRuntime> for embassy_net::tcp::TcpSocket<'s> {
+impl<'a, 'd> Socket<super::EmbassyRuntime> for embassy_net::tcp::TcpSocket<'a, 'd> {
     type Error = embassy_net::tcp::Error;
-    type ReadHalf<'a>
-        = embassy_net::tcp::TcpReader<'a>
+    type ReadHalf<'h>
+        = embassy_net::tcp::TcpReader<'h, 'd>
     where
-        's: 'a;
-    type WriteHalf<'a>
-        = embassy_net::tcp::TcpWriter<'a>
+        Self: 'h;
+    type WriteHalf<'h>
+        = embassy_net::tcp::TcpWriter<'h, 'd>
     where
-        's: 'a;
+        Self: 'h;
 
     fn split(&mut self) -> (Self::ReadHalf<'_>, Self::WriteHalf<'_>) {
         embassy_net::tcp::TcpSocket::split(self)
