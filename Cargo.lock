@@ -771,6 +771,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "multipart_upload"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "log",
+ "nostd-multipart",
+ "picoserve",
+ "pretty_env_logger",
+ "sha2 0.10.9",
+ "tokio",
+]
+
+[[package]]
 name = "nb"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -794,6 +807,15 @@ dependencies = [
  "picoserve",
  "pretty_env_logger",
  "tokio",
+]
+
+[[package]]
+name = "nostd-multipart"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8f946724d49880c32e36d775c439ef2ff84406d11f761cdfc5c577b07a5d3c7"
+dependencies = [
+ "embedded-io-async",
 ]
 
 [[package]]
