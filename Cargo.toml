@@ -16,6 +16,7 @@ members = [
     "examples/huge_requests",
     "examples/json_maps",
     "examples/layers",
+    "examples/multipart_upload",
     "examples/nested_router",
     "examples/path_parameters",
     "examples/request_info",

@@ -28,6 +28,7 @@
 | [`graceful_shutdown_web_sockets`](graceful_shutdown_web_sockets/src/main.rs)               | Gracefully shutting down a server and its WS connections.                                                    |
 | [`huge_requests`](huge_requests/src/main.rs)                                               | Extending the read timeout to support huge requests.                                                         |
 | [`layers`](layers/src/main.rs)                                                             | Middleware example which logs how long a request took to be handled.                                         |
+| [`multipart_upload`](multipart_upload/src/main.rs)                                         | Receiving a file uploaded from an HTML form (`multipart/form-data`).                                         |
 | [`nested_router`](nested_router/src/main.rs)                                               | Nesting `Router`s inside other `Router`s.                                                                    |
 | [`path_parameters`](path_parameters/src/main.rs)                                           | Extracing data from path segments.                                                                           |
 | [`query`](query/src/main.rs)                                                               | Extracting data from the url search.                                                                         |

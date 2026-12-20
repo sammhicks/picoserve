@@ -1,0 +1,18 @@
+[package]
+name = "multipart_upload"
+version = "0.1.0"
+edition = "2024"
+description = "Receiving a file uploaded from an HTML form (`multipart/form-data`)."
+categories = ["Tokio"]
+publish = false
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+anyhow = { workspace = true }
+log = { workspace = true }
+nostd-multipart = { version = "0.1.2", features = ["embedded-io-async"] }
+picoserve = { path = "../../picoserve", features = ["log", "tokio"] }
+pretty_env_logger = { workspace = true }
+sha2 = { version = "0.10.9", default-features = false }
+tokio = { workspace = true }
