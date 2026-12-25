@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- A request with a `Content-Length` close to `usize::MAX` no longer panics if overflow checks are enabled.
+- A request with an invalid `Content-Length`, or with several which disagree, or with a `Transfer-Encoding` header is rejected with `400 Bad Request`. Previously, those requests
+are treated as if  `Content-Length` was zero, so on a connection which is kept alive the request body was handled as another request.
+
 ## [0.21.0] - 2026-11-14
 
 ### Breaking

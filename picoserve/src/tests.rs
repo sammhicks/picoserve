@@ -889,6 +889,108 @@ async fn huge_request() {
 }
 
 #[tokio::test]
+#[ntest::timeout(1000)]
+/// Test that a `Content-Length` so large that the end of the body can't be represented as a `usize` is handled as any other body which is too large,
+/// and that what the client does send of the body isn't mistaken for another request.
+async fn content_length_overflow() {
+    let (mut client_socket, server_socket) = TestSocket::pipe_pair();
+
+    let app = Router::new().route("/", routing::post(async |_: Vec<u8>| "Hello World"));
+
+    let config = TEST_CONFIG.keep_connection_alive();
+
+    let mut http_buffer = [0; 2048];
+
+    let server = Server::new_tokio(&app, &config, &mut http_buffer).serve(server_socket);
+
+    client_socket
+        .send(format!(
+            "POST / HTTP/1.1\r\nContent-Length: {}\r\n\r\nGET / HTTP/1.1\r\n\r\n",
+            usize::MAX
+        ))
+        .unwrap();
+
+    drop(client_socket.tx);
+
+    assert_eq!(server.await.unwrap().handled_requests_count, 1);
+
+    let response_bytes = client_socket.rx.read_all().await;
+
+    let mut headers = [httparse::EMPTY_HEADER; 4];
+
+    let mut response = httparse::Response::new(&mut headers);
+
+    response.parse(&response_bytes).unwrap().unwrap();
+
+    assert_eq!(response.code, Some(413));
+}
+
+#[tokio::test]
+#[ntest::timeout(1000)]
+/// Test that a request is rejected if the length of its body is unclear, as otherwise its body might be mistaken for another request.
+async fn invalid_content_length() {
+    let app = Router::new().route("/", routing::get(async || "Hello World"));
+
+    let config = TEST_CONFIG.keep_connection_alive();
+
+    let run_test = async |headers: &str| {
+        let (mut client_socket, server_socket) = TestSocket::pipe_pair();
+
+        let mut http_buffer = [0; 2048];
+
+        let server = Server::new_tokio(&app, &config, &mut http_buffer).serve(server_socket);
+
+        client_socket
+            .send(format!(
+                "GET / HTTP/1.1\r\n{headers}\r\n\r\nGET / HTTP/1.1\r\n\r\n"
+            ))
+            .unwrap();
+
+        drop(client_socket.tx);
+
+        let result = server.await.map(|info| info.handled_requests_count);
+
+        (result, client_socket.rx.read_all().await)
+    };
+
+    let too_large = format!("Content-Length: {}0", usize::MAX);
+
+    for headers in [
+        "Content-Length:",
+        "Content-Length: junk",
+        "Content-Length: -1",
+        "Content-Length: +1",
+        "Content-Length: 1 1",
+        "Content-Length: 1, 1",
+        "Content-Length: \u{e9}",
+        "Content-Length: 0\r\nContent-Length: 18",
+        "Content-Length: 18\r\ncontent-length: junk",
+        "Transfer-Encoding: chunked",
+        "transfer-encoding: identity",
+        "Content-Length: 18\r\nTransfer-Encoding: chunked",
+        "Transfer-Encoding: chunked\r\nContent-Length: 0",
+        &too_large,
+    ] {
+        let (result, response) = run_test(headers).await;
+
+        assert!(matches!(result, Err(Error::BadRequest)), "{headers:?}");
+        assert!(response.starts_with(b"HTTP/1.1 400 "), "{headers:?}");
+    }
+
+    for (headers, expected_requests_count) in [
+        ("Host: localhost", 2),
+        ("Content-Length: 0", 2),
+        ("Content-Length:18 ", 1),
+        ("Content-Length: 018", 1),
+        ("Content-Length: 18\r\ncontent-length: 18", 1),
+    ] {
+        let (result, _) = run_test(headers).await;
+
+        assert_eq!(result.unwrap(), expected_requests_count, "{headers:?}");
+    }
+}
+
+#[tokio::test]
 async fn from_request_macros() {
     use response::IntoResponse;
 
