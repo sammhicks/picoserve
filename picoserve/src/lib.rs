@@ -483,6 +483,10 @@ async fn serve_and_shutdown<
                         request::ReadError::HeaderDoesNotContainColon => {
                             "Invalid Header line: No ':' character"
                         }
+                        request::ReadError::InvalidContentLength => "Invalid Content-Length header",
+                        request::ReadError::UnsupportedTransferEncoding => {
+                            "Transfer-Encoding is not supported in requests"
+                        }
                         request::ReadError::UnexpectedEof => "Unexpected EOF while reading request",
                         request::ReadError::IO(err) => return LoopResult::Stop(Err(err)),
                     };

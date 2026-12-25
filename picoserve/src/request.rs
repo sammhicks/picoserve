@@ -238,6 +238,28 @@ impl<'a> Headers<'a> {
         self.iter()
             .find_map(|(header_name, value)| (name == header_name).then_some(value))
     }
+
+    /// The length of the request body, which is zero if there is no `Content-Length` header.
+    ///
+    /// Returns `None` if the length is not a number, does not fit into a `usize`, or if there are several headers which disagree.
+    /// Guessing in these cases would risk mistaking the body for another request.
+    fn content_length(&self) -> Option<usize> {
+        let mut values = self
+            .iter()
+            .filter(|(name, _)| name == "content-length")
+            .map(|(_, value)| value.as_raw());
+
+        let Some(value) = values.next() else {
+            return Some(0);
+        };
+
+        // `usize::from_str` allows a leading '+', but `Content-Length` doesn't.
+        if !value.iter().all(u8::is_ascii_digit) || values.any(|other| other != value) {
+            return None;
+        }
+
+        core::str::from_utf8(value).ok()?.parse().ok()
+    }
 }
 
 impl<'a> IntoIterator for Headers<'a> {
@@ -802,6 +824,10 @@ pub(crate) enum ReadError<E> {
     BadRequestLine,
     /// A Header line does not contain a ':'
     HeaderDoesNotContainColon,
+    /// The length of the request body is unclear
+    InvalidContentLength,
+    /// The request has a `Transfer-Encoding`, none of which are supported
+    UnsupportedTransferEncoding,
     /// `EndOfFile` before the end of the request line or headers
     UnexpectedEof,
     /// IO Error
@@ -992,10 +1018,14 @@ impl<'a, R: Read> Reader<'a, R> {
 
         let headers = self.read_headers().await?;
 
+        // Without decoding the body, there's no way to tell where it ends and the next request begins.
+        if Headers(headers.as_ref()).get("transfer-encoding").is_some() {
+            return Err(ReadError::UnsupportedTransferEncoding);
+        }
+
         let content_length = Headers(headers.as_ref())
-            .get("content-length")
-            .and_then(|value| value.as_str().ok()?.parse::<usize>().ok())
-            .unwrap_or(0);
+            .content_length()
+            .ok_or(ReadError::InvalidContentLength)?;
 
         let headers = headers.range;
 
@@ -1056,7 +1086,9 @@ impl<'a, R: Read> Reader<'a, R> {
 
         // This will generally be true once the RequestBodyConnection has been finalized, which happens no matter how the request is handled.
         // The only cases where this isn't the case, must_close_connection_notification.notify() has been called, so the next request isn't read.
-        self.read_position += content_length;
+        // `content_length` is chosen by the client, so the end of the body might not be representable. Saturating is fine,
+        // as any position past the end of the buffer means that there is no buffered data after the body.
+        self.read_position = self.read_position.saturating_add(content_length);
         self.buffer_usage = self.buffer_usage.max(self.read_position);
 
         Ok(request)
