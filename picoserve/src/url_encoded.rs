@@ -88,7 +88,8 @@ impl Iterator for UrlDecodedCharacters<'_> {
                 let code_point = if bits.next().is_some() {
                     let byte_count = 1 + bits.count();
 
-                    if byte_count == 1 {
+                    // A lone continuation byte, or a start byte that UTF-8 doesn't have
+                    if byte_count == 1 || byte_count > 4 {
                         return Some(Err(UrlEncodedCharacterDecodeError::Utf8Error));
                     }
 
@@ -124,6 +125,11 @@ impl Iterator for UrlDecodedCharacters<'_> {
 
                         code_point <<= 6;
                         code_point += u32::from(0b00111111 & next_byte);
+                    }
+
+                    // An overlong encoding, such as "%C0%AF" for '/', is not UTF-8
+                    if char::from_u32(code_point).map(char::len_utf8) != Some(byte_count) {
+                        return Some(Err(UrlEncodedCharacterDecodeError::Utf8Error));
                     }
 
                     code_point
@@ -486,5 +492,36 @@ mod test {
         let url_encoded = UrlEncodedString("Hello%20World!");
 
         assert_eq!("Hello World!", url_encoded.try_into_alloc_string().unwrap())
+    }
+
+    #[test]
+    fn decodes_multi_byte_characters() {
+        let url_encoded = UrlEncodedString("%C3%A9%E2%82%AC%F0%9F%98%80");
+
+        assert_eq!("é€😀", url_encoded.try_into_alloc_string().unwrap())
+    }
+
+    #[test]
+    fn rejects_invalid_utf8() {
+        for invalid in [
+            "%FF",             // not a start byte
+            "%80",             // lone continuation byte
+            "%C0%AF",          // overlong '/'
+            "%E0%80%AF",       // overlong '/'
+            "%C0%80",          // overlong NUL
+            "%ED%A0%80",       // surrogate
+            "%F4%90%80%80",    // past U+10FFFF
+            "%F8%88%80%80%80", // five bytes
+        ] {
+            assert!(
+                matches!(
+                    UrlEncodedString(invalid).try_into_alloc_string(),
+                    Err(DecodeError::BadUrlEncodedCharacter(
+                        UrlEncodedCharacterDecodeError::Utf8Error
+                    ))
+                ),
+                "{invalid}"
+            );
+        }
     }
 }
